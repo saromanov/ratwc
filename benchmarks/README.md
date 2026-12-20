@@ -24,7 +24,50 @@ requires a new CSV filename. If you have an older build, set
 runner writes `timings.csv` in the project root and replaces it on reruns.
 Both compare output counts and use `LC_ALL=C POSIXLY_CORRECT=1`.
 
-## Parallel line counting results
+## Recheck with uutils 0.13.0
+
+Linux x86-64 on the same Intel Core i7-9750H, normal scheduling.
+The [official 0.13.0 release](https://github.com/uutils/coreutils/releases/tag/0.13.0)
+was tested via a symlink named `wc` pointing to the GNU/Linux multicall
+binary. The archive `coreutils-0.13.0-x86_64-unknown-linux-gnu.tar.gz`
+matched the release SHA-256
+`0970b93a3a5ef6a6eba13ab04b4015308bb32da01c7fa2d000f340eed2d7b394`.
+The previous reference was the system uutils 0.10.0 package.
+
+### Line counts
+
+Median elapsed times from rotating runs of `bench_lines.py`. All tools
+returned 337,845,355 LF on the full file and 9,189,091 LF on its prefix.
+
+| Input | Rounds | ratwc | GNU 9.7 | uutils 0.13.0 | uutils 0.10.0 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [9,968,530,111 bytes](lines-full-013.csv) | 3 | 7.30 s | 10.31 s | 16.64 s | — |
+| [256 MiB tmpfs](lines-tmpfs-013.csv) | 4 | 16.92 ms | 35.24 ms | 36.23 ms | 37.68 ms |
+
+For the tmpfs comparison only, `RATWC_BEFORE=/usr/bin/wc` supplied
+uutils 0.10.0 as the fourth participant (CSV label `before`). The newer
+binary took about 4% less time. This small sample compares different
+builds as well as versions. The full file exceeded available cache and
+timings varied widely. Compare tools within a run, not across dates.
+
+### Multiple modes on the same 256 MiB tmpfs sample
+
+Separate [bench.py run](modes-tmpfs-013.csv), one warmup and nine timed
+rounds, median milliseconds. The sample was fully resident according to
+fincore before and after the two suites. Every output matched.
+
+| Mode | ratwc | GNU 9.7 | uutils 0.13.0 |
+| --- | ---: | ---: | ---: |
+| -l | 14.564 | 34.266 | 32.281 |
+| -c | 0.468 | 1.030 | 2.244 |
+| -w | 40.624 | 796.316 | 835.225 |
+| -lwc | 45.704 | 839.083 | 1204.929 |
+
+Only the line-only mode here uses four ratwc workers. Byte-only mode
+mostly measures startup and file metadata. Word comparisons use POSIX
+C-locale semantics. These measurements compare executables on one workload.
+
+## Historical parallel line counting results with uutils 0.10.0
 
 Intel Core i7-9750H, Linux x86-64, GNU 9.7 and uutils 0.10.0. Four
 rotating rounds per dataset with normal CPU scheduling. No cache flush.

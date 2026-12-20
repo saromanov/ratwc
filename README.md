@@ -63,13 +63,30 @@ through stdin. Counts must fit in `u64`.
 Median wall time for `-l` on an Intel Core i7-9750H. All three tools counted
 **337,845,355** line feeds in the full subtitle corpus.
 
-| Input | ratwc | GNU wc 9.7 | Rust uutils 0.10.0 |
+| Input | ratwc | GNU wc 9.7 | Rust uutils 0.13.0 |
 | --- | ---: | ---: | ---: |
-| 9.97 GB file | **13.20 s** | 16.72 s | 15.45 s |
-| 256 MiB in tmpfs | **14.84 ms** | 38.56 ms | 38.41 ms |
+| 9.97 GB file | **7.30 s** | 10.31 s | 16.64 s |
+| 256 MiB in tmpfs | **16.92 ms** | 35.24 ms | 36.23 ms |
 
-ratwc used four workers. Disk timings varied widely, with ratwc fastest in
-two of four full-file rounds. It won all four tmpfs rounds.
+ratwc used four workers. Disk timings varied widely (7.03–17.97 s for
+ratwc). It won two of three full-file rounds and all four tmpfs rounds.
+
+### All modes on 256 MiB in memory
+
+A separate run on the same tmpfs sample measured each mode nine times
+after one warmup. Times are medians in milliseconds.
+
+| Mode | ratwc | GNU wc 9.7 | Rust uutils 0.13.0 |
+| --- | ---: | ---: | ---: |
+| Lines `-l` | **14.56** | 34.27 | 32.28 |
+| Words `-w` | **40.62** | 796.32 | 835.23 |
+| Lines, words and bytes `-lwc` | **45.70** | 839.08 | 1,204.93 |
+| Bytes `-c` | **0.47** | 1.03 | 2.24 |
+
+Only `-l` used four ratwc workers in this comparison. Word counts used
+POSIX C-locale rules. Byte-only timings mostly reflect startup and metadata
+access. All three tools returned the same counts.
+
 [Methodology, raw data and commands](benchmarks/README.md)
 
 ## How it works
