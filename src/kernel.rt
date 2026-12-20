@@ -1,0 +1,14 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+use core::simd::prelude::*;
+
+/// A bit for each of the first 64 bytes that is this one.
+#[total]
+pub fn matching(bytes: &[u8], byte: u8) -> u64
+    requires { 64 ≤ length bytes.now }
+    ensures { (i : ℕ) → i < 64 → specs.test_bit result i ≡ specs.has_at bytes.now i byte }
+{
+    let group = u8x64::from_slice(bytes);
+    group.simd_eq(u8x64::splat(byte)).to_bitmask()
+}

@@ -1,0 +1,184 @@
+#![dialect(Rust)]
+mod kernel;
+mod lines;
+
+use std::io::{self, Read, Write};
+use std::fs::File;
+use std::simd::prelude::*;
+
+#[derive(Default)]
+struct Counts {
+    lines: u64,
+    words: u64,
+    bytes: u64,
+    chars: u64,
+    inside: bool,
+}
+
+fn scan(c: &mut Counts, mut buf: &[u8], lines: bool, words: bool) {
+    c.bytes += buf.len() as u64;
+    if lines && !words { c.lines += lines::scan(buf); return; }
+    if !lines && !words { return; }
+    while buf.len() >= 64 {
+        if lines {
+            c.lines += kernel::matching(buf, 10).count_ones() as u64;
+        }
+        if words {
+            let v = u8x64::from_slice(buf);
+            let space = v.simd_eq(u8x64::splat(32))
+                | (v.simd_ge(u8x64::splat(9)) & v.simd_le(u8x64::splat(13)));
+            let text = !space.to_bitmask();
+            // The previous byte of lane zero belongs to the preceding block.
+            let prev = (text << 1) | (c.inside as u64);
+            c.words += (text & !prev).count_ones() as u64;
+            c.inside = (text >> 63) != 0;
+        }
+        buf = &buf[64..];
+    }
+    for &b in buf {
+        if lines && b == 10 { c.lines += 1; }
+        if words {
+            let text = b != 32 && (b < 9 || b > 13);
+            if text && !c.inside { c.words += 1; }
+            c.inside = text;
+        }
+    }
+}
+
+fn count<R: Read>(mut r: R, lines: bool, words: bool, chars: bool) -> Option<Counts> {
+    let mut buf = vec![0u8; 262144];
+    let mut c = Counts::default();
+    let mut carry = 0;
+    loop {
+        match r.read(&mut buf[carry..]) {
+            Ok(0) => return Some(c),
+            Ok(n) => {
+                let end = carry + n;
+                scan(&mut c, &buf[carry..end], lines, words);
+                if chars {
+                    // Carry an incomplete UTF-8 suffix across short reads.
+                    let mut pos = 0;
+                    while pos < end {
+                        match std::str::from_utf8(&buf[pos..end]) {
+                            Ok(s) => {
+                                c.chars += s.chars().count() as u64;
+                                pos = end;
+                            }
+                            Err(e) => {
+                                let stop = pos + e.valid_up_to();
+                                let prefix = std::str::from_utf8(&buf[pos..stop]).ok()?;
+                                c.chars += prefix.chars().count() as u64;
+                                pos = stop;
+                                match e.error_len() {
+                                    Some(k) => pos += k,
+                                    None => break,
+                                }
+                            }
+                        }
+                    }
+                    carry = end - pos;
+                    for i in 0..carry { buf[i] = buf[pos + i]; }
+                }
+            }
+            Err(_) => return None,
+        }
+    }
+}
+
+fn main() -> u8 {
+    let mut l = false;
+    let mut w = false;
+    let mut m = false;
+    let mut c = false;
+    let mut paths = Vec::new();
+    let mut opts = true;
+    for arg in std::env::args().skip(1) {
+        if opts && arg == "--" { opts = false; continue; }
+        if opts && arg == "--help" {
+            println!("Usage: ratwc [-lwmc] [--] [FILE ...]\nCount LF, C-locale words and bytes. -m counts UTF-8 scalars. Use - for stdin.");
+            return 0;
+        }
+        if opts && arg == "--lines" { l = true; continue; }
+        if opts && arg == "--words" { w = true; continue; }
+        if opts && arg == "--chars" { m = true; continue; }
+        if opts && arg == "--all" { l = true; w = true; m = true; c = true; continue; }
+        if opts && arg == "--bytes" { c = true; continue; }
+        if opts && arg.starts_with('-') && arg != "-" {
+            for b in arg.bytes().skip(1) {
+                match b {
+                    b'l' => l = true,
+                    b'w' => w = true,
+                    b'm' => m = true,
+                    b'c' => c = true,
+                    _ => { eprintln!("ratwc: unknown option {}", arg); return 1; }
+                }
+            }
+        } else { paths.push(arg); }
+    }
+    if !l && !w && !m && !c { l = true; w = true; c = true; }
+    let implicit = paths.is_empty();
+    if implicit { paths.push(String::from("-")); }
+    let multiple = paths.len() > 1;
+    let mut sum = Counts::default();
+    let mut rc = 0;
+    for path in &paths {
+        let result = if path == "-" {
+            count(io::stdin(), l, w, m)
+        } else {
+            match File::open(path.as_str()) {
+                Ok(f) => {
+                    let mut size = None;
+                    if !m && !w {
+                        if let Ok(meta) = f.metadata() {
+                            if meta.is_file() && meta.len() > 0 { size = Some(meta.len()); }
+                        }
+                    }
+                    match size {
+                        Some(n) if l && n >= 33554432 => {
+                            match lines::parallel(&f, n) {
+                                Some(k) => {
+                                    let mut x = Counts::default();
+                                    x.lines = k;
+                                    x.bytes = n;
+                                    Some(x)
+                                }
+                                None => count(f, l, w, m),
+                            }
+                        }
+                        Some(n) if !l => {
+                            let mut x = Counts::default();
+                            x.bytes = n;
+                            Some(x)
+                        }
+                        _ => count(f, l, w, m),
+                    }
+                }
+                Err(_) => None,
+            }
+        };
+        match result {
+            Some(x) => {
+                sum.lines += x.lines;
+                sum.words += x.words;
+                sum.chars += x.chars;
+                sum.bytes += x.bytes;
+                if !show(&x, l, w, m, c, if implicit { "" } else { path.as_str() }) { return 1; }
+            }
+            None => { eprintln!("ratwc: cannot read {}", path); rc = 1; }
+        }
+    }
+    if multiple && !show(&sum, l, w, m, c, "total") { return 1; }
+    rc
+}
+
+fn show(x: &Counts, l: bool, w: bool, m: bool, c: bool, name: &str) -> bool {
+    let mut fields = Vec::new();
+    if l { fields.push(x.lines.to_string()); }
+    if w { fields.push(x.words.to_string()); }
+    if m { fields.push(x.chars.to_string()); }
+    if c { fields.push(x.bytes.to_string()); }
+    if !name.is_empty() { fields.push(name.to_string()); }
+    let mut s = fields.join(" ");
+    s.push('\n');
+    io::stdout().write_all(s.as_bytes()).is_ok()
+}

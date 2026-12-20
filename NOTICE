@@ -1,0 +1,6 @@
+ratwc
+The SIMD mask contract and proof in src/kernel.rt, specs/Lib.antt and
+proofs/Lib.antt adapt Anthropic Rattle's tests/prover/vectors example
+from 16 to 64 lanes, with a total function and updated module names.
+Rattle, Copyright 2026 Anthropic PBC. Apache License 2.0.
+https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/prover/vectors
