@@ -1,6 +1,7 @@
 # ratwc
 
 [![Rattle](https://img.shields.io/badge/Rattle-SIMD-673AB7)](https://github.com/anthropics/rattle)
+[![Rattlebell downloads](https://rattlebell.com/packages/ratwc/downloads.svg)](https://rattlebell.com/packages/ratwc)
 [![AnTT](https://img.shields.io/badge/AnTT-mask%20proved-087F65)](proofs/Lib.antt)
 ![Platform](https://img.shields.io/badge/Linux-x86__64-34495E)
 [![License](https://img.shields.io/badge/license-Apache%202.0-2563EB)](LICENSE)
@@ -16,7 +17,7 @@ $ printf 'café\n' | ./bin/ratwc --all
 1 1 5 6
 ```
 
-[Quick start](#quick-start) · [Usage](#usage) · [Benchmarks](benchmarks/README.md) · [Proof](#what-is-proved) · [Tests](#tests)
+[Quick start](#quick-start) · [Rattlebell](#install-with-rattlebell) · [Usage](#usage) · [Benchmarks](benchmarks/README.md) · [Proof](#what-is-proved) · [Tests](#tests)
 
 ## Quick start
 
@@ -34,6 +35,19 @@ cd ratwc
 
 The [build script](build.sh) runs `rattle-run --proved --release`.
 It requires a successful verdict to produce a new executable.
+
+## Install with Rattlebell
+
+With the [bell CLI](https://rattlebell.com/docs/install-the-cli) installed,
+run this from a Rattlebell project that has a `rattlebell.json` manifest:
+
+```sh
+bell add ratwc
+```
+
+This adds the [ratwc source package](https://rattlebell.com/packages/ratwc)
+to your project. To build the standalone CLI, follow the [quick start](#quick-start).
+By default, bell waits 72 hours after a release before installing it.
 
 ## Usage
 
